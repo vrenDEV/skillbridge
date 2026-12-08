@@ -1,12 +1,7 @@
 <?php
 require 'db.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
-}
-
-$userId = (int) $_SESSION['user_id'];
+$userId = requireLogin();
 
 $query = $db->prepare('SELECT name, role FROM users WHERE id = ?');
 $query->execute([$userId]);
@@ -156,18 +151,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>My profile | SkillBridge</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <?php require 'sidebar.php'; ?>
+$documentTitle = 'My profile | SkillBridge';
+require 'header.php';
+?>
 
     <main>
         <a href="dashboard.php">Back to dashboard</a>

@@ -1,14 +1,11 @@
 <?php
 require 'db.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
-}
+$userId = requireLogin();
 
 // Only an admin can view the account list.
 $query = $db->prepare('SELECT role FROM users WHERE id = ?');
-$query->execute([$_SESSION['user_id']]);
+$query->execute([$userId]);
 $role = $query->fetchColumn();
 
 if ($role !== 'admin') {
@@ -17,18 +14,10 @@ if ($role !== 'admin') {
 
 $query = $db->query('SELECT name, email, role FROM users ORDER BY name, id');
 $users = $query->fetchAll();
-?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>User accounts | SkillBridge</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <?php require 'sidebar.php'; ?>
+$documentTitle = 'User accounts | SkillBridge';
+require 'header.php';
+?>
 
     <main>
         <a href="dashboard.php">Back to dashboard</a>

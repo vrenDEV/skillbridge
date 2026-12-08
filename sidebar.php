@@ -1,5 +1,5 @@
 <?php
-// Each role sees links to the pages it can use.
+
 $menuRole = '';
 if (isset($_SESSION['user_id'])) {
     $menuQuery = $db->prepare('SELECT role FROM users WHERE id = ?');

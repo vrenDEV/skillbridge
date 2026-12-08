@@ -1,10 +1,7 @@
 <?php
 require __DIR__ . '/db.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
-}
+$userId = requireLogin();
 
 $proposalId = filter_input(INPUT_GET, 'proposal_id', FILTER_VALIDATE_INT);
 $profile = false;
@@ -23,25 +20,17 @@ if ($proposalId && $proposalId > 0) {
            AND client.role = 'client'"
     );
 
-    $query->execute([$proposalId, $_SESSION['user_id']]);
+    $query->execute([$proposalId, $userId]);
     $profile = $query->fetch();
 }
 
 if (!$profile) {
     http_response_code(404);
 }
-?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Freelancer profile | SkillBridge</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <?php require 'sidebar.php'; ?>
+$documentTitle = 'Freelancer profile | SkillBridge';
+require 'header.php';
+?>
 
     <main>
         <a href="dashboard.php">Back to dashboard</a>

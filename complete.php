@@ -1,12 +1,7 @@
 <?php
 require 'db.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
-}
-
-$userId = $_SESSION['user_id'];
+$userId = requireLogin();
 
 
 $query = $db->prepare('SELECT role FROM users WHERE id = ?');
@@ -64,18 +59,10 @@ $query->execute([$userId]);
 $projects = $query->fetchAll();
 
 $message = takeMessage();
-?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Project completion | SkillBridge</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <?php require 'sidebar.php'; ?>
+$documentTitle = 'Project completion | SkillBridge';
+require 'header.php';
+?>
 
     <main>
         <a href="dashboard.php">Back to dashboard</a>

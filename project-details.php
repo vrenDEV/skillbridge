@@ -1,10 +1,7 @@
 <?php
 require __DIR__ . '/db.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
-}
+$userId = requireLogin();
 
 $projectId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 
@@ -16,7 +13,7 @@ $query = $db->prepare(
      LEFT JOIN project_completions AS c ON c.project_id = p.id
      WHERE p.id = ? AND p.client_id = ? AND u.role = 'client'"
 );
-$query->execute([$projectId, $_SESSION['user_id']]);
+$query->execute([$projectId, $userId]);
 $project = $query->fetch();
 
 if (!$project) {
@@ -65,17 +62,10 @@ function initials($name) {
 
     return mb_strtoupper($letters);
 }
+
+$documentTitle = $project['title'] . ' | SkillBridge';
+require 'header.php';
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= h($project['title']) ?> | SkillBridge</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <?php require 'sidebar.php'; ?>
 
     <main>
         <p class="crumb">

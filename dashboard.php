@@ -1,12 +1,7 @@
 <?php
 require 'db.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
-}
-
-$userId = (int) $_SESSION['user_id'];
+$userId = requireLogin();
 
 $query = $db->prepare('SELECT name, role FROM users WHERE id = ?');
 $query->execute([$userId]);
@@ -184,17 +179,10 @@ if ($isFreelancer) {
     $query->execute([$userId]);
     $myProposals = $query->fetchAll();
 }
+
+$documentTitle = 'Dashboard | SkillBridge';
+require 'header.php';
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Dashboard | SkillBridge</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <?php require 'sidebar.php'; ?>
 
     <main>
         <h1><?= $projectsView ? 'My projects' : h(ucfirst($user['role'])) . ' dashboard' ?></h1>

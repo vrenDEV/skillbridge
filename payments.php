@@ -1,12 +1,7 @@
 <?php
 require 'db.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
-}
-
-$userId = $_SESSION['user_id'];
+$userId = requireLogin();
 
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -99,18 +94,10 @@ $historyQuery = $db->prepare(
 );
 
 $message = takeMessage();
-?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Payments | SkillBridge</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <?php require 'sidebar.php'; ?>
+$documentTitle = 'Payments | SkillBridge';
+require 'header.php';
+?>
 
     <main>
         <a href="dashboard.php">Back to dashboard</a>

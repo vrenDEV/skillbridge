@@ -24,18 +24,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $error = 'The email or password is incorrect.';
 }
-?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Log in | SkillBridge</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <?php require 'sidebar.php'; ?>
+$documentTitle = 'Log in | SkillBridge';
+require 'header.php';
+?>
 
     <main>
         <h1>Log in</h1>
