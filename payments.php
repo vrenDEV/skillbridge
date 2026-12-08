@@ -2,94 +2,102 @@
 require 'db.php';
 
 if (!isset($_SESSION['user_id'])) {
-    header('Location: index.php');
+    header('Location: login.php');
     exit;
 }
 
-$projectId = filter_input(INPUT_GET, 'project', FILTER_VALIDATE_INT);
+$userId = $_SESSION['user_id'];
 
-// Only the client who owns the project and the hired freelancer can open it.
-$query = $db->prepare("
-    SELECT projects.title, projects.client_id,
-           proposals.freelancer_id, proposals.price,
-           users.name AS freelancer_name
-    FROM projects
-    JOIN proposals ON proposals.project_id = projects.id
-    JOIN users ON users.id = proposals.freelancer_id
-    WHERE projects.id = ?
-      AND proposals.accepted = 1
-      AND (projects.client_id = ? OR proposals.freelancer_id = ?)
-");
-$query->execute([$projectId, $_SESSION['user_id'], $_SESSION['user_id']]);
-$project = $query->fetch();
-
-if (!$project) {
-    redirectWithMessage('dashboard.php', 'Payments are unavailable for that project.');
-}
-
-$isClient = $project['client_id'] == $_SESSION['user_id'];
-$agreedPrice = (int) $project['price'];
-$page = 'payments.php?project=' . $projectId;
-
-$db->exec("
-    CREATE TABLE IF NOT EXISTS payments (
-        id INTEGER PRIMARY KEY,
-        project_id INTEGER NOT NULL REFERENCES projects(id),
-        amount INTEGER NOT NULL CHECK (amount > 0),
-        receipt_key TEXT NOT NULL UNIQUE,
-        recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )
-");
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!$isClient) {
-        redirectWithMessage($page, 'Only the project owner can record a payment.');
-    }
-
+    $projectId = filter_input(INPUT_POST, 'project_id', FILTER_VALIDATE_INT);
     $amount = filter_input(INPUT_POST, 'amount', FILTER_VALIDATE_INT);
     $receiptKey = $_POST['receipt_key'] ?? '';
 
-    if (!$amount || $amount < 1) {
-        redirectWithMessage($page, 'Enter a positive whole amount in LKR.');
+    if (!$projectId || $projectId < 1 || !$amount || $amount < 1) {
+        redirectWithMessage('payments.php', 'Enter a positive whole amount in LKR.');
     }
 
-    if (!is_string($receiptKey) || !preg_match('/^[a-f0-9]{32}$/', $receiptKey)) {
-        redirectWithMessage($page, 'Reload the form and try again.');
+    if (!is_string($receiptKey) || !preg_match('/^[a-f0-9]{32}$/D', $receiptKey)) {
+        redirectWithMessage('payments.php', 'Refresh the page and try again.');
     }
 
-    // Check the balance while saving. A double-click cannot record the same form twice.
-    $query = $db->prepare("
-        INSERT INTO payments (project_id, amount, receipt_key)
-        SELECT ?, ?, ?
-        WHERE ? <= ? - (
-            SELECT COALESCE(SUM(amount), 0)
-            FROM payments
-            WHERE project_id = ?
-        )
-        ON CONFLICT(receipt_key) DO NOTHING
-    ");
-    $query->execute([$projectId, $amount, $receiptKey, $amount, $agreedPrice, $projectId]);
+    $db->beginTransaction();
 
-    if ($query->rowCount() === 1) {
-        redirectWithMessage($page, 'Payment recorded.');
+    try {
+
+        $query = $db->prepare(
+            'SELECT id FROM projects
+             WHERE id = ? AND client_id = ?
+             FOR UPDATE'
+        );
+        $query->execute([$projectId, $userId]);
+
+        if (!$query->fetchColumn()) {
+            $db->rollBack();
+            redirectWithMessage('payments.php', 'Only the project owner can record a payment.');
+        }
+
+        $query = $db->prepare(
+            'SELECT price FROM proposals WHERE project_id = ? AND accepted = 1'
+        );
+        $query->execute([$projectId]);
+        $price = $query->fetchColumn();
+
+        if ($price === false) {
+            $db->rollBack();
+            redirectWithMessage('payments.php', 'Hire a freelancer before recording a payment.');
+        }
+
+        $query = $db->prepare(
+            'SELECT COALESCE(SUM(amount), 0) FROM payments WHERE project_id = ?'
+        );
+        $query->execute([$projectId]);
+        $paid = (int) $query->fetchColumn();
+        $balance = (int) $price - $paid;
+
+        if ($amount > $balance) {
+            $db->rollBack();
+            redirectWithMessage('payments.php', 'The amount exceeds the remaining balance.');
+        }
+
+        $query = $db->prepare(
+            'INSERT INTO payments (project_id, amount, receipt_key) VALUES (?, ?, ?)'
+        );
+        $query->execute([$projectId, $amount, $receiptKey]);
+        $db->commit();
+    } catch (PDOException $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        if (($e->errorInfo[1] ?? 0) == 1062) {
+            redirectWithMessage('payments.php', 'This payment was already recorded.');
+        }
+
+        throw $e;
     }
 
-    redirectWithMessage($page, 'Check the balance. This payment was already recorded or exceeds the amount due.');
+    redirectWithMessage('payments.php', 'Payment recorded.');
 }
 
-$query = $db->prepare("
-    SELECT amount, recorded_at FROM payments
-    WHERE project_id = ? ORDER BY id DESC
-");
-$query->execute([$projectId]);
-$payments = $query->fetchAll();
 
-$totalPaid = 0;
-foreach ($payments as $payment) {
-    $totalPaid += (int) $payment['amount'];
-}
+$query = $db->prepare(
+    'SELECT p.id, p.title, p.client_id, pr.price, u.name AS freelancer
+     FROM projects AS p
+     JOIN proposals AS pr ON pr.project_id = p.id AND pr.accepted = 1
+     JOIN users AS u ON u.id = pr.freelancer_id
+     WHERE p.client_id = ? OR pr.freelancer_id = ?
+     ORDER BY p.id DESC'
+);
+$query->execute([$userId, $userId]);
+$projects = $query->fetchAll();
 
-$remaining = $agreedPrice - $totalPaid;
+$historyQuery = $db->prepare(
+    'SELECT amount, recorded_at FROM payments
+     WHERE project_id = ? ORDER BY id DESC'
+);
+
 $message = takeMessage();
 ?>
 
@@ -98,63 +106,70 @@ $message = takeMessage();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Project payments | SkillBridge</title>
+    <title>Payments | SkillBridge</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <header class="topbar">
-        <strong class="brand">SkillBridge</strong>
-        <form action="dashboard.php" method="get">
-            <button class="logout">Dashboard</button>
-        </form>
-    </header>
+    <?php require 'sidebar.php'; ?>
 
-    <main class="workspace">
+    <main>
+        <a href="dashboard.php">Back to dashboard</a>
         <h1>Project payments</h1>
 
         <?php if ($message !== ''): ?>
-            <p class="notice" role="status"><?= h($message) ?></p>
+            <p role="status"><?= h($message) ?></p>
         <?php endif; ?>
 
-        <section class="card">
-            <h2><?= h($project['title']) ?></h2>
-            <p>Freelancer: <?= h($project['freelancer_name']) ?></p>
-            <p>Agreed price: LKR <?= number_format($agreedPrice) ?></p>
-            <p>Total paid: LKR <?= number_format($totalPaid) ?></p>
-            <p><strong>Remaining: LKR <?= number_format($remaining) ?></strong></p>
+        <?php if (empty($projects)): ?>
+            <p>Payments will appear here once a freelancer is hired.</p>
+        <?php endif; ?>
 
-            <?php if ($remaining === 0): ?>
-                <span class="badge">Paid in full</span>
-            <?php elseif ($isClient): ?>
-                <form method="post">
-                    <input type="hidden" name="token" value="<?= h($_SESSION['token']) ?>">
-                    <input type="hidden" name="receipt_key" value="<?= bin2hex(random_bytes(16)) ?>">
+        <?php foreach ($projects as $project): ?>
+            <?php
+            $historyQuery->execute([$project['id']]);
+            $payments = $historyQuery->fetchAll();
+            $paid = array_sum(array_column($payments, 'amount'));
+            $balance = $project['price'] - $paid;
+            ?>
 
-                    <label>
-                        Payment amount in LKR
-                        <input name="amount" type="number" min="1"
-                               max="<?= h($remaining) ?>" step="1" required>
-                    </label>
+            <article>
+                <h2><?= h($project['title']) ?></h2>
+                <p>Freelancer: <?= h($project['freelancer']) ?></p>
+                <p>Agreed price: LKR <?= number_format($project['price']) ?></p>
+                <p>Total paid: LKR <?= number_format($paid) ?></p>
+                <p><strong>Balance: LKR <?= number_format($balance) ?></strong></p>
 
-                    <button type="submit">Record payment</button>
-                </form>
-            <?php endif; ?>
-        </section>
+                <?php if ($balance == 0): ?>
+                    <p>Paid in full</p>
+                <?php elseif ($project['client_id'] == $userId): ?>
+                    <form method="post">
+                        <input type="hidden" name="token" value="<?= h($_SESSION['token']) ?>">
+                        <input type="hidden" name="project_id" value="<?= (int) $project['id'] ?>">
+                        <input type="hidden" name="receipt_key" value="<?= bin2hex(random_bytes(16)) ?>">
 
-        <section class="card">
-            <h2>Payment history</h2>
+                        <label>
+                            Payment amount (LKR)
+                            <input type="number" name="amount" min="1"
+                                   max="<?= (int) $balance ?>" step="1" required>
+                        </label>
 
-            <?php if (!$payments): ?>
-                <p>No payments recorded yet.</p>
-            <?php endif; ?>
+                        <button type="submit">Record payment</button>
+                    </form>
+                <?php endif; ?>
 
-            <?php foreach ($payments as $payment): ?>
-                <p>
-                    <strong>LKR <?= number_format($payment['amount']) ?></strong>
-                    · <?= h($payment['recorded_at']) ?> UTC
-                </p>
-            <?php endforeach; ?>
-        </section>
+                <?php if ($payments): ?>
+                    <h3>Payment history</h3>
+                    <ul>
+                        <?php foreach ($payments as $payment): ?>
+                            <li>
+                                LKR <?= number_format($payment['amount']) ?>
+                                · <?= h($payment['recorded_at']) ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </article>
+        <?php endforeach; ?>
     </main>
 </body>
 </html>
