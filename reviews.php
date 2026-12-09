@@ -53,7 +53,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         $query->execute([$projectId, $userId, $recipientId, $rating, $comment]);
     } catch (PDOException $e) {
-        // MariaDB error 1062 means this person's review already exists.
         if (($e->errorInfo[1] ?? 0) == 1062) {
             redirectWithMessage('reviews.php', 'You already reviewed this project.');
         }

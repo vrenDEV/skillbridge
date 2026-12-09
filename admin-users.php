@@ -3,7 +3,7 @@ require 'db.php';
 
 $userId = requireLogin();
 
-// Only an admin can view the account list.
+
 $query = $db->prepare('SELECT role FROM users WHERE id = ?');
 $query->execute([$userId]);
 $role = $query->fetchColumn();
